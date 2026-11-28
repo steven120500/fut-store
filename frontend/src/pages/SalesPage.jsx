@@ -123,12 +123,13 @@ export default function SalesPage({ user, onLogout }) {
   const fetchAllSalesList = async () => {
     try {
       const res = await fetch(`${API_BASE}/api/sales`);
-      if (res.ok) {
-        const data = await res.json();
-        setTodasLasVentas(data);
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setTodasLasVentas(Array.isArray(data) ? data : []);
     } catch (error) {
+      // Sin la lista de ventas, las prendas por vendedor saldrían solo con los apartados: mejor avisar
       console.error("Error al cargar ventas:", error);
+      toast.error("No se pudieron cargar las ventas: las prendas por vendedor pueden salir incompletas. Recarga la página.");
     }
   };
 
