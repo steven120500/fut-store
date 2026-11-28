@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FaArrowLeft, FaCalendarAlt, FaMoneyBillWave, FaTshirt, FaTruck, FaCashRegister, FaFilePdf, FaRedo, FaExclamationTriangle, FaTrash, FaMapMarkerAlt, FaGlobe } from 'react-icons/fa';
+import { FaArrowLeft, FaCalendarAlt, FaMoneyBillWave, FaTshirt, FaTruck, FaCashRegister, FaFilePdf, FaExclamationTriangle, FaTrash, FaMapMarkerAlt, FaGlobe } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -36,15 +36,12 @@ export default function DailyReportPage({ user, onLogout }) {
   const [sales, setSales] = useState([]);
   const [apartadosActivos, setApartadosActivos] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [showResetModal, setShowResetModal] = useState(false);
-  const [resetting, setResetting] = useState(false);
   const [saleToDelete, setSaleToDelete] = useState(null); // venta pendiente de confirmar
   const [deletingSale, setDeletingSale] = useState(false);
 
   // 📅 Estado para filtrar automáticamente por el mes actual (se resetea solo cada mes)
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthCR());
 
-  const isSuperUser = user?.isSuperUser || user?.roles?.includes("edit");
   const displayName = user?.firstName || user?.username || 'Admin';
 
   useEffect(() => {
@@ -55,7 +52,8 @@ export default function DailyReportPage({ user, onLogout }) {
   const fetchAllSales = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/sales`);
+      // Todas las ventas (incluidas las archivadas por cierres viejos): el corte por mes se hace en pantalla
+      const res = await fetch(`${API_BASE}/api/sales?includeArchived=true`);
       if (res.ok) {
         const data = await res.json();
         setSales(data);
@@ -282,28 +280,6 @@ export default function DailyReportPage({ user, onLogout }) {
     toast.success("📄 PDF Mensual exportado correctamente");
   };
 
-  const confirmResetMonthlySales = async () => {
-    setResetting(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/sales/reset/all`, {
-        method: 'DELETE',
-        headers: { 'x-user': displayName }
-      });
-
-      if (res.ok) {
-        toast.success("🔄 ¡Ventas reseteadas con éxito para el nuevo mes!");
-        setShowResetModal(false);
-        fetchAllSales(); 
-      } else {
-        throw new Error("No se pudo resetear");
-      }
-    } catch (error) {
-      toast.error("Error al conectar con el servidor para el reseteo.");
-    } finally {
-      setResetting(false);
-    }
-  };
-
   // 🏆 LÓGICA EXACTA DE TOTALES DEL MES SELECCIONADO (SIN MEZCLAR MESES PASADOS)
   const ventasDelPeriodo = combinedHistory.filter(i => !i.isApartado);
   const apartadosDelPeriodo = combinedHistory.filter(i => i.isApartado);
@@ -371,15 +347,6 @@ export default function DailyReportPage({ user, onLogout }) {
                 {selectedMonth === 'ALL' ? 'Viendo Todo' : 'Ver Todo'}
               </button>
             </div>
-
-            {isSuperUser && (
-              <button 
-                onClick={() => setShowResetModal(true)}
-                className="px-4 py-3 bg-red-600/20 border border-red-600/40 hover:bg-red-600 text-red-400 hover:text-white font-black rounded-xl transition flex items-center gap-2 text-xs uppercase tracking-widest active:scale-95 cursor-pointer"
-              >
-                <FaRedo size={12} /> Vaciar BD
-              </button>
-            )}
 
             <button 
               onClick={exportDailyPDF}
@@ -582,39 +549,6 @@ export default function DailyReportPage({ user, onLogout }) {
           </div>
         )}
       />
-
-      {showResetModal && (
-        <div className="fs-modal fixed inset-0 z-[300] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
-          <div className="fs-dialog bg-white text-black p-6 rounded-[2rem] shadow-2xl max-w-sm w-full text-center relative animate-in zoom-in-95 duration-200">
-            <div className="w-14 h-14 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-200">
-              <FaExclamationTriangle size={24} />
-            </div>
-
-            <h3 className="font-black uppercase text-base tracking-tight mb-2">¿Vaciar Base de Datos?</h3>
-            <p className="text-xs text-gray-600 font-medium mb-6 px-2">
-              El sistema ya separa las ventas por mes automáticamente. Usar este botón borrará <strong className="text-red-600">permanentemente todo el historial</strong> de la base de datos. ¿Estás seguro?
-            </p>
-
-            <div className="flex gap-2">
-              <button 
-                type="button" 
-                onClick={() => setShowResetModal(false)} 
-                className="w-1/2 py-3 border rounded-xl font-bold text-xs text-gray-700 hover:bg-gray-50 transition cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button 
-                type="button" 
-                disabled={resetting}
-                onClick={confirmResetMonthlySales} 
-                className="w-1/2 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black text-xs shadow-md transition uppercase tracking-wider cursor-pointer"
-              >
-                {resetting ? 'Vaciando...' : 'SÍ, BORRAR TODO'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <Footer />
     </div>

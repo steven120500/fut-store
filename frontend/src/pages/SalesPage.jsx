@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   FaArrowLeft, FaTrophy, FaCashRegister, FaTshirt, FaUserTie, FaTruck,
-  FaMoneyBillWave, FaPlus, FaRedo, FaExclamationTriangle, FaStar 
+  FaMoneyBillWave, FaPlus, FaExclamationTriangle, FaStar 
 } from 'react-icons/fa';
 import { toast } from 'react-toastify';
 import Footer from '../components/Footer';
@@ -49,12 +49,10 @@ export default function SalesPage({ user, onLogout }) {
 
   // Estados modales
   const [showQuickSaleModal, setShowQuickSaleModal] = useState(false);
-  const [showResetModal, setShowResetModal] = useState(false);
   const [showComisionModal, setShowComisionModal] = useState(false);
   const [vendedorComision, setVendedorComision] = useState(null);
   const [loadingCedula, setLoadingCedula] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [resetting, setResetting] = useState(false);
   const [submittingComision, setSubmittingComision] = useState(false);
   const [comisionPorChema, setComisionPorChema] = useState(600);
   const [comisionPorTacos, setComisionPorTacos] = useState(3000);
@@ -239,27 +237,6 @@ export default function SalesPage({ user, onLogout }) {
       .filter(nombre => !ranking.some(emp => mismoVendedor(emp._id, nombre)))
       .map(nombre => ({ _id: nombre, totalVentas: 0, totalPrendas: 0, dineroGenerado: 0, enviosGenerados: 0, montoTotal: 0, totalTacos: 0, totalChemas: 0 })),
   ];
-
-  const confirmResetMonthlySales = async () => {
-    setResetting(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/sales/reset/all`, {
-        method: 'DELETE',
-        headers: { 'x-user': displayName }
-      });
-      if (res.ok) {
-        toast.success("¡Ventas reseteadas con éxito para el nuevo mes!");
-        setShowResetModal(false);
-        cargarPanel();
-      } else {
-        throw new Error("No se pudo resetear");
-      }
-    } catch (error) {
-      toast.error("Error al conectar con el servidor para el reseteo.");
-    } finally {
-      setResetting(false);
-    }
-  };
 
   const handleRegistrarComision = async () => {
     const nombreVendedor = vendedorComision?.nombre || 'Vendedor';
@@ -476,14 +453,6 @@ export default function SalesPage({ user, onLogout }) {
           </button>
           
           <div className="flex items-center gap-3 w-full sm:w-auto justify-end flex-wrap">
-            {isSuperUser && (
-              <button
-                onClick={() => setShowResetModal(true)}
-                className="px-4 py-3 bg-red-600/20 border border-red-600/40 hover:bg-red-600 text-red-400 hover:text-white font-black rounded-xl transition flex items-center gap-2 text-xs uppercase tracking-widest active:scale-95 cursor-pointer"
-              >
-                <FaRedo size={12} /> Resetear Ventas
-              </button>
-            )}
             <button
               onClick={abrirVentaRapida}
               className="px-6 py-3 bg-green-600 hover:bg-green-700 text-white font-black rounded-xl transition shadow-[0_0_20px_rgba(22,163,74,0.3)] flex items-center gap-2 text-xs uppercase tracking-widest active:scale-95 cursor-pointer"
@@ -738,37 +707,6 @@ export default function SalesPage({ user, onLogout }) {
                   className="w-1/2 py-3 bg-black hover:bg-zinc-800 text-white rounded-xl font-black text-xs shadow-md transition uppercase tracking-wider cursor-pointer disabled:opacity-50"
                 >
                   {submittingComision ? 'Guardando...' : 'REGISTRAR GASTO '}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-        
-        {showResetModal && (
-          <div className="fs-modal fixed inset-0 z-[300] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
-            <div className="fs-dialog bg-white text-black p-6 rounded-[2rem] shadow-2xl max-w-sm w-full text-center relative animate-in zoom-in-95 duration-200">
-              <div className="w-14 h-14 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-200">
-                <FaExclamationTriangle size={24} />
-              </div>
-              <h3 className="font-black uppercase text-base tracking-tight mb-2">¿Realizar Cierre de Mes?</h3>
-              <p className="text-xs text-gray-600 font-medium mb-6 px-2">
-                Esta acción borrará <strong className="text-red-600">todas las ventas y comisiones</strong> del ranking actual para dejar las cuentas en cero. ¿Estás completamente seguro?
-              </p>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowResetModal(false)}
-                  className="w-1/2 py-3 border rounded-xl font-bold text-xs text-gray-700 hover:bg-gray-50 transition cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={resetting}
-                  onClick={confirmResetMonthlySales}
-                  className="w-1/2 py-3 bg-red-600 hover:bg-red-700 text-white rounded-xl font-black text-xs shadow-md transition uppercase tracking-wider cursor-pointer"
-                >
-                  {resetting ? 'Vaciando...' : 'SÍ, RESETEAR '}
                 </button>
               </div>
             </div>
