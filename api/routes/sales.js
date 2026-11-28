@@ -7,6 +7,7 @@ import { adjustMany } from '../utils/stock.js';
 import { asString } from '../utils/security.js';
 import { requireAuth, requireRole, actorName } from '../middleware/auth.js';
 import { normalizarVendedor } from '../utils/vendedores.js';
+import { rangoMes } from '../utils/mes.js';
 
 const router = express.Router();
 router.use(requireAuth); // ventas: solo personal
@@ -88,16 +89,20 @@ router.post('/', async (req, res) => {
 // 📤 GET: Obtener ventas (Soporta ?includeArchived=true para el Balance General)
 router.get('/', async (req, res) => {
   try {
-    const { vendedor, fechaInicio, fechaFin, includeArchived } = req.query;
+    const { vendedor, fechaInicio, fechaFin, includeArchived, mes } = req.query;
     let query = {};
 
-    // Si no piden explícitamente los archivados, traemos solo los activos del mes
-    if (includeArchived !== 'true') {
+    if (mes) {
+      // ?mes=YYYY-MM → las ventas de ese mes calendario (hora de CR), archivadas o no
+      const { inicio, fin } = rangoMes(mes);
+      query.fecha = { $gte: inicio, $lt: fin };
+    } else if (includeArchived !== 'true') {
+      // Si no piden explícitamente los archivados, traemos solo los activos del mes
       query.archivado = false;
     }
 
     if (vendedor) query.vendedor = vendedor;
-    if (fechaInicio && fechaFin) {
+    if (!mes && fechaInicio && fechaFin) {
       query.fecha = {
         $gte: new Date(fechaInicio),
         $lte: new Date(fechaFin)
@@ -184,11 +189,12 @@ router.get('/top-products', async (req, res) => {
   }
 });
 
-// 🔄 RUTA DE RANKING
+// 🔄 RUTA DE RANKING (?mes=YYYY-MM, por defecto el mes actual en hora de Costa Rica)
 router.get('/ranking', async (req, res) => {
   try {
+    const { inicio, fin } = rangoMes(req.query.mes);
     const porNombre = await Sale.aggregate([
-      { $match: { archivado: false } }, // Solo ranking del mes activo
+      { $match: { fecha: { $gte: inicio, $lt: fin } } }, // Solo las ventas de ese mes calendario
       {
         $project: {
           vendedor: 1,

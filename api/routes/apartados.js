@@ -1,8 +1,8 @@
 import express from 'express';
 import { crearApartado, entregarApartado, cambiarEstadoApartado, eliminarApartado } from '../controllers/apartadoController.js';
 import Apartado from '../models/Apartado.js';
-import Sale from '../models/Sale.js';
 import { requireAuth } from '../middleware/auth.js';
+import { rangoMes } from '../utils/mes.js';
 
 const RESTOCK_CLIENTE = 'FUTSTORE RE-STOCK'; // encargos internos del tablero de Re-Stock: no son ventas
 
@@ -19,27 +19,23 @@ router.get('/', async (req, res) => {
   }
 });
 
-// 1b. APARTADOS QUE CUENTAN PARA LA COMISIÓN DEL MES
-//     La comisión se gana al APARTAR (de stock o por encargo), no al entregar. Se excluyen los
-//     encargos internos de Re-Stock y lo que ya se archivó en un cierre de mes.
+// 1b. APARTADOS QUE CUENTAN PARA LA COMISIÓN DEL MES (?mes=YYYY-MM, por defecto el mes actual)
+//     La comisión se gana al APARTAR (de stock o por encargo), no al entregar: cada apartado cuenta
+//     en el mes calendario (hora de Costa Rica) en que se creó. Se excluyen los encargos internos de Re-Stock.
+//     No trae las fotos base64: solo lo que el panel necesita.
 router.get('/comision', async (req, res) => {
   try {
+    const { inicio, fin } = rangoMes(req.query.mes);
     const apartados = await Apartado.find(
-      { comisionArchivada: { $ne: true }, cliente: { $ne: RESTOCK_CLIENTE } },
+      { fechaCreacion: { $gte: inicio, $lt: fin }, cliente: { $ne: RESTOCK_CLIENTE } },
       {
-        vendedor: 1, cliente: 1, estado: 1, fechaCreacion: 1,
+        vendedor: 1, cliente: 1, estado: 1, fechaCreacion: 1, abono: 1,
         'productos.tipoPedido': 1, 'productos.talla': 1, 'productos.cantidad': 1, 'productos.version': 1,
         'productos.descripcionManual': 1, 'productos.busqueda': 1, 'productos.productoObj.name': 1, 'productos.productoObj.type': 1,
       }
     ).lean();
 
-    // Apartados entregados ANTES de este cambio: si su venta ya se archivó en un cierre, su comisión ya se pagó
-    const entregados = apartados.filter((a) => a.estado === 'ENTREGADO').map((a) => a._id);
-    const archivados = entregados.length
-      ? new Set((await Sale.find({ apartadoId: { $in: entregados }, archivado: true }, { apartadoId: 1 }).lean()).map((s) => String(s.apartadoId)))
-      : new Set();
-
-    res.json(apartados.filter((a) => !archivados.has(String(a._id))));
+    res.json(apartados);
   } catch (error) {
     console.error('Error al obtener apartados para comisión:', error);
     res.status(500).json({ error: 'Error al calcular la comisión de apartados' });
