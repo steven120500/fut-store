@@ -104,7 +104,8 @@ export const entregarApartado = async (req, res) => {
 
     // 2. Venta: los productos se guardan en el formato estándar (tipoVenta/productoId)
     //    para que, si luego se elimina la venta, el stock se devuelva correctamente.
-    const productos = (apartado.productos || []).map((p) => ({
+    // Las fotos de referencia (base64) se quedan en el apartado: copiarlas a la venta la hacía pesar MBs
+    const productos = (apartado.productos || []).map(({ imagen1, imagen2, ...p }) => ({
       ...p,
       nombre: p.tipoPedido === 'stock' ? (p.productoObj?.name || p.busqueda) : p.descripcionManual,
       tipoVenta: p.tipoPedido === 'stock' ? 'stock' : 'pedido',

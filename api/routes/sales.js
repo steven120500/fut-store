@@ -104,7 +104,9 @@ router.get('/', async (req, res) => {
       };
     }
 
-    const sales = await Sale.find(query).sort({ fecha: -1 }).lean();
+    // Las ventas que vienen de un apartado traen las fotos de referencia en base64 (hasta varios MB cada una).
+    // Ninguna pantalla de ventas las usa: sin excluirlas, la lista completa pesaba ~7 MB y el panel quedaba en 0.
+    const sales = await Sale.find(query, { 'productos.imagen1': 0, 'productos.imagen2': 0 }).sort({ fecha: -1 }).lean();
     res.json(sales);
   } catch (error) {
     console.error("Error al obtener ventas:", error);
