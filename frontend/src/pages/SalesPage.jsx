@@ -15,6 +15,23 @@ const API_BASE = "https://fut-store.onrender.com";
 
 const VENDEDORES = NOMBRES_VENDEDORES;
 
+// Mes actual en hora de Costa Rica (UTC-6) como "YYYY-MM"
+const mesActualCR = () => {
+  const d = new Date(Date.now() - 6 * 3600 * 1000);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+
+// Los últimos 12 meses para el selector, del más reciente al más viejo
+const ultimosMeses = () => {
+  const [y, m] = mesActualCR().split('-').map(Number);
+  return Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - i, 15));
+    const valor = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+    const nombre = d.toLocaleDateString('es-CR', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+    return { valor, nombre: i === 0 ? `Este mes (${nombre})` : nombre.charAt(0).toUpperCase() + nombre.slice(1) };
+  });
+};
+
 export default function SalesPage({ user, onLogout }) {
   const navigate = useNavigate();
   // 🔥 ESTADO PARA LAS PESTAÑAS
@@ -23,9 +40,11 @@ export default function SalesPage({ user, onLogout }) {
   const [ranking, setRanking] = useState([]);
   const [loading, setLoading] = useState(true);
   const [catalogo, setCatalogo] = useState([]);
-  const [apartadosActivos, setApartadosActivos] = useState([]);
+  const [mes, setMes] = useState(mesActualCR); // "YYYY-MM": el panel muestra solo ese mes calendario
   const [todasLasVentas, setTodasLasVentas] = useState([]);
-  const [apartadosComision, setApartadosComision] = useState([]); // apartados que ya ganan comisión (desde que se apartan)
+  const [apartadosComision, setApartadosComision] = useState([]); // apartados creados en el mes (ganan comisión al apartar)
+  // Abonos de los apartados del mes que aún no se entregan (los entregados ya están en las ventas)
+  const apartadosActivos = apartadosComision.filter(ap => ap.estado !== 'ENTREGADO');
 
   // Estados modales
   const [showQuickSaleModal, setShowQuickSaleModal] = useState(false);
@@ -73,31 +92,26 @@ export default function SalesPage({ user, onLogout }) {
   const isSuperUser = user?.isSuperUser || user?.roles?.includes("edit");
 
   useEffect(() => {
-    fetchRankingData();
     fetchCatalogoProductos();
-    fetchApartadosActivos();
+  }, []);
+
+  // El panel cuenta por mes calendario: al cambiar de mes se recalcula todo
+  useEffect(() => {
+    fetchRankingData();
     fetchAllSalesList();
     fetchApartadosComision();
-  }, []);
+  }, [mes]);
 
   const fetchApartadosComision = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/apartados/comision`);
-      if (res.ok) setApartadosComision(await res.json());
+      const res = await fetch(`${API_BASE}/api/apartados/comision?mes=${mes}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      setApartadosComision(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("No se pudo cargar la comisión de apartados:", error);
-    }
-  };
-
-  const fetchApartadosActivos = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/apartados`);
-      if (res.ok) {
-        const data = await res.json();
-        setApartadosActivos(data);
-      }
-    } catch (error) {
-      console.error("No se pudo cargar los abonos:", error);
+      setApartadosComision([]);
+      toast.error("No se pudieron cargar los apartados del mes: las prendas pueden salir incompletas. Recarga la página.");
     }
   };
 
@@ -122,7 +136,7 @@ export default function SalesPage({ user, onLogout }) {
 
   const fetchAllSalesList = async () => {
     try {
-      const res = await fetch(`${API_BASE}/api/sales`);
+      const res = await fetch(`${API_BASE}/api/sales?mes=${mes}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setTodasLasVentas(Array.isArray(data) ? data : []);
@@ -160,7 +174,7 @@ export default function SalesPage({ user, onLogout }) {
   const fetchRankingData = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/sales/ranking`);
+      const res = await fetch(`${API_BASE}/api/sales/ranking?mes=${mes}`);
       if (res.ok) {
         const data = await res.json();
         
@@ -497,6 +511,15 @@ export default function SalesPage({ user, onLogout }) {
               <FaTrophy /> Ventas & Estadísticas
             </h1>
             <p className="text-gray-400 text-xs mt-1">Monitoreo de rendimiento del equipo y productos más vendidos.</p>
+            <select
+              value={mes}
+              onChange={(e) => setMes(e.target.value)}
+              className="mt-3 bg-[#111] border border-gray-700 text-white text-xs font-bold uppercase rounded-xl px-3 py-2 cursor-pointer focus:outline-none focus:border-[#22D3EE]"
+            >
+              {ultimosMeses().map(({ valor, nombre }) => (
+                <option key={valor} value={valor}>{nombre}</option>
+              ))}
+            </select>
           </div>
           
           <div className="flex gap-4 w-full md:w-auto">
