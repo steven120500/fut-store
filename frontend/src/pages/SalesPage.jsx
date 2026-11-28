@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   FaArrowLeft, FaTrophy, FaCashRegister, FaTshirt, FaUserTie, FaTruck,
@@ -9,6 +9,7 @@ import Footer from '../components/Footer';
 import QuickSaleModal from '../components/QuickSaleModal';
 // 🔥 IMPORTAMOS EL NUEVO COMPONENTE QUE CREAREMOS AHORA
 import TopProductsBoard from '../components/TopProductsBoard';
+import SalesPanelSkeleton, { Shimmer } from '../components/SalesPanelSkeleton';
 import { NOMBRES_VENDEDORES, normalizarVendedor, mismoVendedor, vendedorDeUsuario } from '../utils/vendedores';
 
 const API_BASE = "https://fut-store.onrender.com";
@@ -97,22 +98,38 @@ export default function SalesPage({ user, onLogout }) {
 
   // El panel cuenta por mes calendario: al cambiar de mes se recalcula todo
   useEffect(() => {
-    fetchRankingData();
-    fetchAllSalesList();
-    fetchApartadosComision();
+    cargarPanel({ mostrarCargando: true });
   }, [mes]);
 
-  const fetchApartadosComision = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/apartados/comision?mes=${mes}`);
+  // Trae ranking, ventas y apartados del mes EN PARALELO y los aplica todos a la vez:
+  // así nunca se ven números a medias (p. ej. solo los apartados mientras llegan las ventas).
+  const cargaActual = useRef(0);
+  const cargarPanel = async ({ mostrarCargando = false } = {}) => {
+    const id = ++cargaActual.current; // si cambian de mes a media carga, gana la última
+    if (mostrarCargando) setLoading(true);
+    const pedir = async (url) => {
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      setApartadosComision(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("No se pudo cargar la comisión de apartados:", error);
-      setApartadosComision([]);
-      toast.error("No se pudieron cargar los apartados del mes: las prendas pueden salir incompletas. Recarga la página.");
+      return Array.isArray(data) ? data : [];
+    };
+    const [rank, ventas, apartados] = await Promise.allSettled([
+      pedir(`${API_BASE}/api/sales/ranking?mes=${mes}`),
+      pedir(`${API_BASE}/api/sales?mes=${mes}`),
+      pedir(`${API_BASE}/api/apartados/comision?mes=${mes}`),
+    ]);
+    if (id !== cargaActual.current) return;
+
+    const fallos = [[rank, 'ranking'], [ventas, 'ventas'], [apartados, 'apartados']].filter(([r]) => r.status === 'rejected');
+    fallos.forEach(([r, que]) => console.error(`Error al cargar ${que}:`, r.reason));
+    if (fallos.length) {
+      toast.error(`No se pudieron cargar ${fallos.map(([, que]) => que).join(', ')}: los números pueden salir incompletos. Recarga la página.`);
     }
+
+    if (rank.status === 'fulfilled') setRanking(unirRanking(rank.value));
+    if (ventas.status === 'fulfilled') setTodasLasVentas(ventas.value);
+    if (apartados.status === 'fulfilled') setApartadosComision(apartados.value);
+    setLoading(false);
   };
 
   const fetchCatalogoProductos = async () => {
@@ -131,19 +148,6 @@ export default function SalesPage({ user, onLogout }) {
       }
     } catch (error) {
       console.error("No se pudo conectar con el catálogo:", error);
-    }
-  };
-
-  const fetchAllSalesList = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/sales?mes=${mes}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      setTodasLasVentas(Array.isArray(data) ? data : []);
-    } catch (error) {
-      // Sin la lista de ventas, las prendas por vendedor saldrían solo con los apartados: mejor avisar
-      console.error("Error al cargar ventas:", error);
-      toast.error("No se pudieron cargar las ventas: las prendas por vendedor pueden salir incompletas. Recarga la página.");
     }
   };
 
@@ -171,34 +175,21 @@ export default function SalesPage({ user, onLogout }) {
     checkCedulaTSE();
   }, [quickForm.cedula]);
 
-  const fetchRankingData = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/sales/ranking?mes=${mes}`);
-      if (res.ok) {
-        const data = await res.json();
-        
-        const mergedRanking = [];
-        data.forEach(emp => {
-          const nombreAsignado = normalizarVendedor(emp._id) || 'Sin vendedor';
-          const existente = mergedRanking.find(e => e._id === nombreAsignado);
-
-          if (existente) {
-            ['totalVentas', 'totalPrendas', 'dineroGenerado', 'enviosGenerados', 'montoTotal', 'totalTacos', 'totalChemas']
-              .forEach(c => { existente[c] = (existente[c] || 0) + (emp[c] || 0); });
-          } else {
-            mergedRanking.push({ ...emp, _id: nombreAsignado });
-          }
-        });
-        
-        mergedRanking.sort((a, b) => b.montoTotal - a.montoTotal);
-        setRanking(mergedRanking);
+  // Junta alias de un mismo vendedor y ordena por monto
+  const unirRanking = (data) => {
+    const mergedRanking = [];
+    data.forEach(emp => {
+      const nombreAsignado = normalizarVendedor(emp._id) || 'Sin vendedor';
+      const existente = mergedRanking.find(e => e._id === nombreAsignado);
+      if (existente) {
+        ['totalVentas', 'totalPrendas', 'dineroGenerado', 'enviosGenerados', 'montoTotal', 'totalTacos', 'totalChemas']
+          .forEach(c => { existente[c] = (existente[c] || 0) + (emp[c] || 0); });
+      } else {
+        mergedRanking.push({ ...emp, _id: nombreAsignado });
       }
-    } catch (error) {
-      console.error("Error cargando ranking:", error);
-    } finally {
-      setLoading(false);
-    }
+    });
+    mergedRanking.sort((a, b) => b.montoTotal - a.montoTotal);
+    return mergedRanking;
   };
 
   const getPrendasVendedor = (nombreVendedor) => {
@@ -259,9 +250,7 @@ export default function SalesPage({ user, onLogout }) {
       if (res.ok) {
         toast.success("¡Ventas reseteadas con éxito para el nuevo mes!");
         setShowResetModal(false);
-        fetchRankingData();
-        fetchAllSalesList();
-        fetchApartadosComision();
+        cargarPanel();
       } else {
         throw new Error("No se pudo resetear");
       }
@@ -452,9 +441,8 @@ export default function SalesPage({ user, onLogout }) {
           direccionEnvio: "",
           productos: [{ tipoVenta: 'stock', productoId: null, nombre: "", talla: 'L', cantidad: 1, precioTotal: 15000, stockDisponible: null, imageSrc: "", type: "", ubicacion: "" }]
         });
-        fetchRankingData();
+        cargarPanel();
         fetchCatalogoProductos();
-        fetchAllSalesList();
       } else {
         throw new Error(data.error || "Error al registrar la venta rápida.");
       }
@@ -525,18 +513,31 @@ export default function SalesPage({ user, onLogout }) {
           <div className="flex gap-4 w-full md:w-auto">
             <div className="bg-[#111] border border-gray-800 p-4 rounded-xl flex-1 md:w-44 text-center shadow-lg">
               <span className="text-[10px] text-gray-500 uppercase font-black tracking-widest block">Prendas Movidas</span>
-              <span className="text-2xl font-black text-white mt-1 block">
-                {globalChemas + globalTacos} <span className="text-xs text-[#22D3EE] font-normal">unds</span>
-              </span>
-              <div className="flex justify-center gap-3 mt-1 text-[10px] text-gray-500 font-bold">
-                <span>👕 {globalChemas}</span>
-                <span>👟 {globalTacos}</span>
-              </div>
+              {loading ? (
+                <div className="flex flex-col items-center gap-2 mt-2">
+                  <Shimmer className="h-6 w-20" />
+                  <Shimmer className="h-2.5 w-16" />
+                </div>
+              ) : (
+                <>
+                  <span className="text-2xl font-black text-white mt-1 block">
+                    {globalChemas + globalTacos} <span className="text-xs text-[#22D3EE] font-normal">unds</span>
+                  </span>
+                  <div className="flex justify-center gap-3 mt-1 text-[10px] text-gray-500 font-bold">
+                    <span>👕 {globalChemas}</span>
+                    <span>👟 {globalTacos}</span>
+                  </div>
+                </>
+              )}
             </div>
             
             <div className="bg-[#111] border border-[#22D3EE]/40 p-4 rounded-xl flex-1 md:w-52 text-center shadow-[0_0_15px_rgba(34, 211, 238,0.08)]">
               <span className="text-[10px] text-[#22D3EE] uppercase font-black tracking-widest block">Ingreso Bruto Total</span>
-              <span className="text-2xl font-black text-green-500 mt-1 block">₡{totalDineroIngresado.toLocaleString()}</span>
+              {loading ? (
+                <div className="flex justify-center mt-2"><Shimmer className="h-7 w-32" /></div>
+              ) : (
+                <span className="text-2xl font-black text-green-500 mt-1 block">₡{totalDineroIngresado.toLocaleString()}</span>
+              )}
             </div>
           </div>
         </div>
@@ -566,9 +567,7 @@ export default function SalesPage({ user, onLogout }) {
         {/* 🔥 RENDER CONDICIONAL SEGÚN LA PESTAÑA */}
         {activeTab === 'empleados' ? (
           loading ? (
-            <div className="text-center py-20 text-gray-500 font-bold uppercase tracking-widest text-xs animate-pulse">
-              Calculando el ranking del equipo...
-            </div>
+            <SalesPanelSkeleton />
           ) : rankingConApartados.length === 0 ? (
             <div className="text-center py-20 bg-[#111] rounded-2xl border border-dashed border-gray-800 text-gray-500 text-sm font-bold uppercase">
               Aún no se han registrado ventas en el sistema.
