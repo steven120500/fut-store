@@ -36,13 +36,15 @@ console.log(`Apartados con fotos base64: ${idsApartados.length}`);
 
 let okA = 0, fallosA = 0, bytesA = 0;
 for (const { _id } of idsApartados) {
-  const ap = await Apartado.findById(_id, { imagen: 1, imagen2: 1, productos: 1, cliente: 1 }).lean();
-  const peso = [ap.imagen, ap.imagen2, ...(ap.productos || []).flatMap((p) => [p?.imagen1, p?.imagen2])]
-    .filter(esBase64).reduce((s, v) => s + v.length, 0);
-  bytesA += peso;
-  console.log(`  · ${ap.cliente} (${_id}) — ${mb(peso)}`);
-  if (!aplicar) continue;
+  // Cada apartado va en su propio try: un corte de red no detiene la migración (se reintenta al volver a correrla)
   try {
+    const ap = await Apartado.findById(_id, { imagen: 1, imagen2: 1, productos: 1, cliente: 1 }).lean();
+    if (!ap) continue;
+    const peso = [ap.imagen, ap.imagen2, ...(ap.productos || []).flatMap((p) => [p?.imagen1, p?.imagen2])]
+      .filter(esBase64).reduce((s, v) => s + v.length, 0);
+    bytesA += peso;
+    console.log(`  · ${ap.cliente} (${_id}) — ${mb(peso)}`);
+    if (!aplicar) continue;
     respaldar('apartado', ap);
     const fotos = await fotosApartadoACloudinary(ap);
     await Apartado.updateOne({ _id }, { $set: fotos });
@@ -60,25 +62,31 @@ const idsVentas = await Sale.find(
 ).lean();
 console.log(`Ventas con fotos base64 copiadas: ${idsVentas.length}`);
 
-let okV = 0;
+let okV = 0, fallosV = 0;
 for (const { _id } of idsVentas) {
   if (!aplicar) continue;
-  const venta = await Sale.findById(_id, { productos: 1 }).lean();
-  respaldar('venta', venta);
-  const productos = (venta.productos || []).map((p) => {
-    if (!p || typeof p !== 'object') return p;
-    const q = { ...p };
-    if (esBase64(q.imagen1)) delete q.imagen1;
-    if (esBase64(q.imagen2)) delete q.imagen2;
-    return q;
-  });
-  await Sale.updateOne({ _id }, { $set: { productos } });
-  okV++;
+  try {
+    const venta = await Sale.findById(_id, { productos: 1 }).lean();
+    if (!venta) continue;
+    respaldar('venta', venta);
+    const productos = (venta.productos || []).map((p) => {
+      if (!p || typeof p !== 'object') return p;
+      const q = { ...p };
+      if (esBase64(q.imagen1)) delete q.imagen1;
+      if (esBase64(q.imagen2)) delete q.imagen2;
+      return q;
+    });
+    await Sale.updateOne({ _id }, { $set: { productos } });
+    okV++;
+  } catch (e) {
+    fallosV++;
+    console.error(`    ✗ No se pudo limpiar la venta ${_id}: ${e?.message || e}`);
+  }
 }
 
 console.log(`Peso base64 en apartados: ${mb(bytesA)}`);
 if (aplicar) {
-  console.log(`✅ Apartados migrados: ${okA}${fallosA ? ` (fallaron ${fallosA}; vuelve a correrlo)` : ''}. Ventas limpiadas: ${okV}.`);
+  console.log(`✅ Apartados migrados: ${okA}${fallosA ? ` (fallaron ${fallosA}; vuelve a correrlo)` : ''}. Ventas limpiadas: ${okV}${fallosV ? ` (fallaron ${fallosV}; vuelve a correrlo)` : ''}.`);
   console.log(`   Respaldo de lo original en ${dirRespaldo}`);
 } else {
   console.log('ℹ️ Nada se cambió. Corre con --aplicar para guardar.');
