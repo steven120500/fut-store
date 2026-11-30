@@ -9,6 +9,7 @@ export default function NewApartadoModal({
   form,
   setForm,
   handleCrearApartado,
+  guardando = false,
   employeeDropdownRef,
   showEmployeeDropdown,
   setShowEmployeeDropdown,
@@ -46,7 +47,9 @@ export default function NewApartadoModal({
       footer={
         <div className="flex gap-2">
           <button type="button" onClick={close} className="fs-btn fs-btn-ghost w-1/3">Cancelar</button>
-          <button type="submit" form="new-apartado-form" className="fs-btn fs-btn-primary w-2/3">Registrar apartado</button>
+          <button type="submit" form="new-apartado-form" disabled={guardando} className="fs-btn fs-btn-primary w-2/3 disabled:opacity-60 disabled:cursor-wait">
+            {guardando ? <span className="inline-flex items-center gap-2"><FaSpinner className="animate-spin" /> Guardando...</span> : 'Registrar apartado'}
+          </button>
         </div>
       }
     >

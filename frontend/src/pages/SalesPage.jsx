@@ -432,7 +432,8 @@ export default function SalesPage({ user, onLogout }) {
 
   let globalChemas = 0;
   let globalTacos = 0;
-  ranking.forEach(emp => {
+  // rankingConApartados (no solo ranking): un vendedor que solo tiene apartados en el mes también suma
+  rankingConApartados.forEach(emp => {
     const conteo = getPrendasVendedor(emp._id);
     globalChemas += conteo.totalChemas;
     globalTacos += conteo.totalTacos;

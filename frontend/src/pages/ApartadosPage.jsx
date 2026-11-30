@@ -77,6 +77,9 @@ export default function ApartadosPage({ user }) {
 
   const [apartados, setApartados] = useState([]);
   const [showAddModal, setShowAddModal] = useState(false);
+  // Evita apartados duplicados por doble clic (ya pasó: dos iguales con 2 s de diferencia y dos abonos)
+  const [guardandoApartado, setGuardandoApartado] = useState(false);
+  const guardandoRef = useRef(false);
   const [showDeliverModal, setShowDeliverModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [apartadoSeleccionado, setApartadoSeleccionado] = useState(null);
@@ -252,6 +255,9 @@ export default function ApartadosPage({ user }) {
     e.preventDefault();
     if (!form.vendedor) return toast.warning("Debes asignar un vendedor a la venta");
     if (Number(form.abono) > totalCalculado) return toast.warning("El abono no puede ser mayor al precio total");
+    if (guardandoRef.current) return;
+    guardandoRef.current = true;
+    setGuardandoApartado(true);
 
     try {
       const productosProcesados = await Promise.all(form.productos.map(async (prod) => {
@@ -324,6 +330,9 @@ export default function ApartadosPage({ user }) {
     } catch (error) {
       console.error(error);
       toast.error("Error de conexión");
+    } finally {
+      guardandoRef.current = false;
+      setGuardandoApartado(false);
     }
   };
 
@@ -797,6 +806,7 @@ export default function ApartadosPage({ user }) {
         form={form}
         setForm={setForm}
         handleCrearApartado={handleCrearApartado}
+        guardando={guardandoApartado}
         employeeDropdownRef={employeeDropdownRef}
         showEmployeeDropdown={showEmployeeDropdown}
         setShowEmployeeDropdown={setShowEmployeeDropdown}
