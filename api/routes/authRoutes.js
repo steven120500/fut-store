@@ -189,7 +189,7 @@ router.post('/reset-password/:token', async (req, res) => {
 // Obtener todos los usuarios
 router.get('/users', requireSuper, async (req, res) => {
   try {
-    const users = await User.find({}, '-password').sort({ createdAt: -1 }); 
+    const users = await User.find({}, '-password').sort({ createdAt: -1 }).lean();
     res.json(users);
   } catch (error) {
     res.status(500).json({ message: 'Error al obtener usuarios' });

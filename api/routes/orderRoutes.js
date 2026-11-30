@@ -15,7 +15,7 @@ router.use(requireAuth); // pedidos contienen datos personales de clientes: solo
 // 1. OBTENER TODOS
 router.get('/', async (req, res) => {
   try {
-    const orders = await Order.find().sort({ createdAt: -1 });
+    const orders = await Order.find().sort({ createdAt: -1 }).lean();
     res.json(orders);
   } catch (error) {
     res.status(500).json({ message: "Error al obtener pedidos" });

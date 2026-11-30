@@ -7,7 +7,7 @@ const router = express.Router();
 
 router.get('/export-products-pdf', requireAuth, async (req, res) => {
   try {
-    const products = await Product.find();
+    const products = await Product.find({}, 'name price type stock').lean(); // sin fotos ni campos pesados
 
     const doc = new PDFDocument({ margin: 30, size: 'A4' });
 

@@ -22,7 +22,7 @@ router.get('/', requireAuth, async (req, res) => {
         }
 
         // Ejecutamos la búsqueda con el filtro (o vacía si no hay fecha)
-        const history = await History.find(query).sort({ date: -1 });
+        const history = await History.find(query).sort({ date: -1 }).lean();
         res.json(history);
     } catch (err) {
         console.error('Error al obtener historial:', err);
