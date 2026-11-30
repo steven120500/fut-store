@@ -10,9 +10,40 @@ const router = express.Router();
 router.use(requireAuth); // todo el tablero de apartados es solo para personal
 
 // 1. OBTENER TODOS LOS APARTADOS (que no estén entregados)
+//    Las fotos ya son URLs de Cloudinary. Si queda alguna base64 vieja (sin migrar), la base de datos
+//    la cambia por null antes de mandarla: nunca entra a la memoria del servidor.
+const sinBase64 = (campo) => ({
+  $cond: [
+    { $and: [{ $eq: [{ $type: campo }, 'string'] }, { $eq: [{ $substrCP: [campo, 0, 5] }, 'data:'] }] },
+    null,
+    campo,
+  ],
+});
+
 router.get('/', async (req, res) => {
   try {
-    const apartados = await Apartado.find({ estado: { $ne: 'ENTREGADO' } });
+    const apartados = await Apartado.aggregate([
+      { $match: { estado: { $ne: 'ENTREGADO' } } },
+      {
+        $set: {
+          imagen: sinBase64('$imagen'),
+          imagen2: sinBase64('$imagen2'),
+          productos: {
+            $map: {
+              input: { $ifNull: ['$productos', []] },
+              as: 'p',
+              in: {
+                $cond: [
+                  { $eq: [{ $type: '$$p' }, 'object'] },
+                  { $mergeObjects: ['$$p', { imagen1: sinBase64('$$p.imagen1'), imagen2: sinBase64('$$p.imagen2') }] },
+                  '$$p',
+                ],
+              },
+            },
+          },
+        },
+      },
+    ]);
     res.json(apartados);
   } catch (error) {
     res.status(500).json({ error: 'Error al obtener los apartados' });

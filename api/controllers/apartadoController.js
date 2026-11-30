@@ -5,6 +5,7 @@ import Venta from '../models/Sale.js';
 import { adjustMany } from '../utils/stock.js';
 import { asString } from '../utils/security.js';
 import { normalizarVendedor } from '../utils/vendedores.js';
+import { fotosApartadoACloudinary, borrarFotosApartado } from '../utils/imagenes.js';
 
 const ESTADOS_EDITABLES = ['PENDIENTE', 'EN_CAMINO', 'PARA_ENTREGAR']; // ENTREGADO solo vía /entregar
 
@@ -41,10 +42,19 @@ export const crearApartado = async (req, res) => {
     if (abono > precioTotal) return res.status(400).json({ error: 'El abono no puede ser mayor que el total' });
     const faltante = precioTotal - abono; // se calcula en el servidor, no se confía en el navegador
 
+    // 0. Las fotos van a Cloudinary; en la BD solo queda la URL (el base64 reventaba la memoria del servidor)
+    let fotos;
+    try {
+      fotos = await fotosApartadoACloudinary({ imagen, imagen2, productos });
+    } catch (err) {
+      console.error('Error subiendo fotos del apartado a Cloudinary:', err?.message || err);
+      return res.status(502).json({ error: 'No se pudieron subir las fotos. Intenta de nuevo.' });
+    }
+
     // 1. Guardar el apartado (si algo está mal, no se toca el inventario)
     const apartadoGuardado = await new Apartado({
-      vendedor, cliente, cedula, telefono, productos,
-      precioTotal, abono, faltante, imagen, imagen2,
+      vendedor, cliente, cedula, telefono, productos: fotos.productos,
+      precioTotal, abono, faltante, imagen: fotos.imagen, imagen2: fotos.imagen2,
       costoEnvio, direccionEnvio,
     }).save();
 
@@ -179,7 +189,10 @@ export const eliminarApartado = async (req, res) => {
     const fallidos = ajustes.filter((a) => !a.ok);
     if (fallidos.length) console.warn('⚠️ Apartado eliminado sin devolver stock en:', fallidos.map((f) => `${f.nombre} (${f.talla}): ${f.reason}`).join(' | '));
 
-    // 2. Eliminar SOLO el abono de este apartado
+    // 2. Las fotos de referencia ya no se necesitan: se borran de Cloudinary
+    borrarFotosApartado(apartado);
+
+    // 3. Eliminar SOLO el abono de este apartado
     let abonoEliminado = await Ingreso.findOneAndDelete({ apartadoId: apartado._id, tipo: 'Abono Apartado' });
     if (!abonoEliminado && apartado.abono > 0) {
       // Apartados viejos (sin enlace): coincidencia EXACTA de monto + concepto, nunca por patrón
