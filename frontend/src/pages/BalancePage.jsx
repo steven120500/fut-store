@@ -56,7 +56,7 @@ export default function BalancePage({ user }) {
       const [resSales, resExpenses, resApartados] = await Promise.all([
         fetch(`${API_BASE}/api/sales?includeArchived=true`),
         fetch(`${API_BASE}/api/expenses`),
-        fetch(`${API_BASE}/api/apartados`)
+        fetch(`${API_BASE}/api/apartados/balance`)
       ]);
 
       const dataSales = resSales.ok ? await resSales.json() : [];

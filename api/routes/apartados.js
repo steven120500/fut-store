@@ -19,6 +19,21 @@ router.get('/', async (req, res) => {
   }
 });
 
+// 1a. APARTADOS ACTIVOS PARA EL BALANCE: solo abono y fechas, sin las fotos base64
+//     (la lista completa con fotos pesa varios MB y el Balance se quedaba cargando).
+router.get('/balance', async (req, res) => {
+  try {
+    const apartados = await Apartado.find(
+      { estado: { $ne: 'ENTREGADO' } },
+      { abono: 1, fecha: 1, fechaCreacion: 1, createdAt: 1, estado: 1 }
+    ).lean();
+    res.json(apartados);
+  } catch (error) {
+    console.error('Error al obtener apartados para el balance:', error);
+    res.status(500).json({ error: 'Error al obtener los apartados' });
+  }
+});
+
 // 1b. APARTADOS QUE CUENTAN PARA LA COMISIÓN DEL MES (?mes=YYYY-MM, por defecto el mes actual)
 //     La comisión se gana al APARTAR (de stock o por encargo), no al entregar: cada apartado cuenta
 //     en el mes calendario (hora de Costa Rica) en que se creó. Se excluyen los encargos internos de Re-Stock.
