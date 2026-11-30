@@ -14,15 +14,61 @@ import { NOMBRES_VENDEDORES, vendedorDeUsuario } from '../utils/vendedores';
 
 const API_BASE = "https://fut-store.onrender.com";
 
-const getBase64 = (file) => {
-  return new Promise((resolve, reject) => {
-    if (!file) return resolve(null);
-    if (typeof file === 'string') return resolve(file); 
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = error => reject(error);
-  });
+// Lee la foto, la reduce (máx. 1200px) y la pasa a JPEG liviano antes de enviarla:
+// de varios MB a ~150-300 KB. El servidor la sube a Cloudinary y guarda solo la URL.
+const MAX_LADO = 1200;
+const leerComoDataURL = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result);
+  reader.onerror = reject;
+  reader.readAsDataURL(file);
+});
+
+const getBase64 = async (file) => {
+  if (!file) return null;
+  if (typeof file === 'string') return file;
+  const original = await leerComoDataURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = original;
+    });
+    const escala = Math.min(1, MAX_LADO / Math.max(img.width, img.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.width * escala);
+    canvas.height = Math.round(img.height * escala);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; // fondo blanco para PNG con transparencia
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.8);
+  } catch {
+    return original; // formato que el navegador no sabe dibujar (p. ej. HEIC): se manda tal cual
+  }
+};
+
+// Para el PDF: convierte una URL (Cloudinary, WebP, etc.) en JPEG data URL que jsPDF sí incrusta.
+const urlAJpeg = async (src) => {
+  if (!src || typeof src !== 'string') return null;
+  if (src.startsWith('data:image/jpeg') || src.startsWith('data:image/png')) return src;
+  try {
+    const res = await fetch(cld(src, 'detail'));
+    if (!res.ok) return null;
+    const bitmap = await createImageBitmap(await res.blob());
+    const escala = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * escala);
+    canvas.height = Math.round(bitmap.height * escala);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } catch {
+    return null;
+  }
 };
 
 export default function ApartadosPage({ user }) {
@@ -491,6 +537,11 @@ export default function ApartadosPage({ user }) {
         }
       }
 
+      // Las fotos ahora son URLs: se descargan y pasan a JPEG antes de armar el PDF
+      await Promise.all(productosAplanados.map(async (p) => {
+        [p.imagen1, p.imagen2] = await Promise.all([urlAJpeg(p.imagen1), urlAJpeg(p.imagen2)]);
+      }));
+
       const doc = new jsPDF('landscape');
       const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -550,16 +601,16 @@ export default function ApartadosPage({ user }) {
               const w = (data.cell.width - padding * 3) / 2;
               const h = data.cell.height - (padding * 2);
               try {
-                const format1 = imagen1.includes('png') ? 'PNG' : 'JPEG';
+                const format1 = imagen1.startsWith('data:image/png') ? 'PNG' : 'JPEG';
                 doc.addImage(imagen1, format1, x + padding, y + padding, w, h);
-                const format2 = imagen2.includes('png') ? 'PNG' : 'JPEG';
+                const format2 = imagen2.startsWith('data:image/png') ? 'PNG' : 'JPEG';
                 doc.addImage(imagen2, format2, x + (padding * 2) + w, y + padding, w, h);
               } catch(e) { doc.text("Error Img", x + 5, y + 15); }
             } else if (imagen1) {
               const w = data.cell.width - (padding * 2);
               const h = data.cell.height - (padding * 2);
               try {
-                const format = imagen1.includes('png') ? 'PNG' : 'JPEG';
+                const format = imagen1.startsWith('data:image/png') ? 'PNG' : 'JPEG';
                 doc.addImage(imagen1, format, x + padding, y + padding, w, h);
               } catch(e) { doc.text("Error Img", x + 5, y + 15); }
             } else {
