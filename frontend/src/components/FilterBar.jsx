@@ -10,12 +10,16 @@ const tipos = [
 // 🗂️ Tallas agrupadas por categoría
 const TALLAS_ADULTO = ["S", "M", "L", "XL", "XXL", "3XL", "4XL"];
 const TALLAS_NINO = ["16", "18", "20", "22", "24", "26", "28"];
-const TALLAS_TACOS = ["7 US", "7.5 US", "8 US", "8.5 US", "9 US", "9.5 US", "10 US", "10.5 US", "11 US", "11.5 US", "12 US", "12,5 US", "13 US"];
+const TALLAS_TACOS_NINO = ["1 US", "1.5 US", "2 US", "2.5 US", "3 US", "3.5 US", "4 US", "4.5 US", "5 US", "5.5 US", "6 US", "6.5 US"];
+const TALLAS_TACOS = ["7 US", "7.5 US", "8 US", "8.5 US", "9 US", "9.5 US", "10 US", "10.5 US", "11 US", "11.5 US", "12 US", "12.5 US", "13 US"];
 
 // Equivalencias de Tacos para el texto chiquito
 const tallasCRC = {
+  "1 US": "32", "1.5 US": "33", "2 US": "33.5", "2.5 US": "34", "3 US": "35", "3.5 US": "35.5",
+  "4 US": "36", "4.5 US": "36.5", "5 US": "37.5", "5.5 US": "38", "6 US": "38.5", "6.5 US": "39",
   "7 US": "40", "7.5 US": "40.5", "8 US": "41", "8.5 US": "42", "9 US": "42.5", 
-  "9.5 US": "43", "10 US": "44", "10.5 US": "44.5", "11 US": "45", "11.5 US": "45.5", "12 US": "46"
+  "9.5 US": "43", "10 US": "44", "10.5 US": "44.5", "11 US": "45", "11.5 US": "45.5", "12 US": "46",
+  "12.5 US": "46.5", "13 US": "47"
 };
 
 const silverGradient = "linear-gradient(135deg, #e0e0e0 0%, #ffffff 50%, #d1d1d1 100%)";
@@ -100,7 +104,7 @@ export default function FilterBar({
     );
   };
 
-  const renderSizeGroup = (title, sizesArray, isTaco = false) => {
+  const renderSizeGroup = (title, sizesArray, isTaco = false, cols = 2) => {
     // Revisa si alguna talla exacta de este grupo está seleccionada para poner el puntito negro
     const hasAnySelected = sizesArray.some(t => filterSizes.includes(getStoredValue(t, isTaco)));
 
@@ -112,7 +116,7 @@ export default function FilterBar({
             <span className="w-1.5 h-1.5 rounded-full bg-black"></span>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className={`grid gap-1.5 ${cols === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {sizesArray.map((t) => {
             const storedVal = getStoredValue(t, isTaco);
             // 👈 AHORA ES UNA COMPARACIÓN EXACTA (Evita que "3XL" seleccione "L" o "XL")
@@ -215,12 +219,13 @@ export default function FilterBar({
               {showTallas && (
                 <motion.div
                   initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}
-                  className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-2xl border border-zinc-100 bg-white shadow-2xl"
+                  className="absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border border-zinc-100 bg-white shadow-2xl"
                 >
-                  <div className="max-h-[350px] overflow-y-auto p-4 custom-scrollbar">
+                  <div className="max-h-[420px] overflow-y-auto p-4 custom-scrollbar">
                     {renderSizeGroup("Adulto", TALLAS_ADULTO)}
                     {renderSizeGroup("Niño", TALLAS_NINO)}
-                    {renderSizeGroup("Tacos / Zapatos", TALLAS_TACOS, true)}
+                    {renderSizeGroup("Tacos Niño", TALLAS_TACOS_NINO, true, 3)}
+                    {renderSizeGroup("Tacos Adulto", TALLAS_TACOS, true, 3)}
                   </div>
                 </motion.div>
               )}

@@ -1,4 +1,5 @@
 import ModalShell from './ModalShell';
+import { TALLAS_TACOS } from '../utils/tallasTacos';
 import { FaBoxOpen } from 'react-icons/fa';
 import React from 'react';
 import { FaTimes, FaUserTie, FaChevronDown, FaCheck, FaSpinner, FaIdCard, FaPhone, FaUser, FaPlus, FaSearch, FaTshirt, FaTags, FaImage } from 'react-icons/fa';
@@ -31,7 +32,6 @@ export default function NewApartadoModal({
   if (!showAddModal) return null;
 
   // Lista de tallas predeterminada para pedidos especiales de Tacos
-  const TALLAS_TACOS = ['7 US (40)', '7,5 US (40,5)', '8 US (41)', '8,5 US (42)', '9 US (42,5)', '9,5 US (43)', '10 US (44)', '10,5 US (44,5)', '11 US (45)', '11,5 US (45,5)', '12 US (46)'];
 
   const close = () => setShowAddModal(false);
 

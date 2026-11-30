@@ -5,6 +5,7 @@ import { API_ORIGIN } from "../config";
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import tallaPorTipo from "../utils/tallaPorTipo";
+import { TALLAS_TACOS, TALLAS_TACOS_NINO, TALLAS_TACOS_ADULTO } from "../utils/tallasTacos";
 
 const API_BASE = API_ORIGIN;
 const MAX_IMAGES = 2;
@@ -105,8 +106,7 @@ export default function AddProductModal({ onAdd, onCancel, user }) {
 
   // 🏆 Tallas con COMAS
   const tallas = useMemo(() => {
-    const TACO_SIZES = ['7 US (40)', '7,5 US (40,5)', '8 US (41)', '8,5 US (42)', '9 US (42,5)', '9,5 US (43)', '10 US (44)', '10,5 US (44,5)', '11 US (45)', '11,5 US (45,5)', '12 US (46)', '12,5 US (46,5)', '13 US (47)'];
-    const tipos = { ...tallaPorTipo, Balón: ["3", "4", "5"], Tacos: TACO_SIZES };
+    const tipos = { ...tallaPorTipo, Balón: ["3", "4", "5"], Tacos: TALLAS_TACOS };
     return tipos[type] || [];
   }, [type]);
 
@@ -346,22 +346,40 @@ export default function AddProductModal({ onAdd, onCancel, user }) {
               Total: <span className="text-zinc-900">{Object.values(stock).reduce((a, n) => a + (Number(n) || 0), 0)}</span>
             </span>
           </div>
-          <div className={`grid gap-2 ${type === "Tacos" ? "grid-cols-3" : "grid-cols-4 sm:grid-cols-5"}`}>
-            {tallas.map((size) => (
-              <label key={size} className="flex flex-col rounded-xl border border-zinc-200 bg-zinc-50 p-1.5 text-center focus-within:border-cyan-400 focus-within:bg-white">
-                <span className="mb-1 text-[10px] font-black leading-tight text-zinc-600">{size}</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={stock[size] ?? ""}
-                  onChange={(e) => handleInvChange(size, e.target.value)}
-                  inputMode="numeric"
-                  placeholder="0"
-                  className="w-full rounded-lg border border-transparent bg-white py-1.5 text-center text-sm font-bold"
-                />
-              </label>
-            ))}
-          </div>
+          {(type === "Tacos"
+            ? [
+                { titulo: "Niño", lista: TALLAS_TACOS_NINO },
+                { titulo: "Adulto", lista: TALLAS_TACOS_ADULTO },
+              ]
+            : [{ titulo: null, lista: tallas }]
+          ).map(({ titulo, lista }) => (
+            <div key={titulo || "tallas"} className={titulo ? "mb-3 last:mb-0" : ""}>
+              {titulo && (
+                <p className="mb-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-400">
+                  {titulo}{" "}
+                  <span className="text-zinc-900">
+                    ({lista.reduce((a, s) => a + (Number(stock[s]) || 0), 0)})
+                  </span>
+                </p>
+              )}
+              <div className={`grid gap-2 ${type === "Tacos" ? "grid-cols-3 sm:grid-cols-4" : "grid-cols-4 sm:grid-cols-5"}`}>
+                {lista.map((size) => (
+                  <label key={size} className="flex flex-col rounded-xl border border-zinc-200 bg-zinc-50 p-1.5 text-center focus-within:border-cyan-400 focus-within:bg-white">
+                    <span className="mb-1 text-[10px] font-black leading-tight text-zinc-600">{size}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      value={stock[size] ?? ""}
+                      onChange={(e) => handleInvChange(size, e.target.value)}
+                      inputMode="numeric"
+                      placeholder="0"
+                      className="w-full rounded-lg border border-transparent bg-white py-1.5 text-center text-sm font-bold"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          ))}
         </section>
       </div>
     </ModalShell>
