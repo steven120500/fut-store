@@ -73,7 +73,7 @@ const urlAJpeg = async (src) => {
 
 export default function ApartadosPage({ user }) {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('pedidos'); 
+  const [activeTab, setActiveTab] = useState('apartados'); 
 
   const [apartados, setApartados] = useState([]);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -308,6 +308,8 @@ export default function ApartadosPage({ user }) {
       if (res.ok) {
         setApartados([...apartados, data.apartado]);
         setShowAddModal(false);
+        // Mostrar el tablero donde quedó: Apartados si todo es de stock, Pedidos si hay algo por encargo
+        setActiveTab(productosProcesados.some(p => p.tipoPedido !== 'stock') ? 'pedidos' : 'apartados');
         toast.success(`Apartado creado a nombre de ${form.vendedor}. Abono de ₡${Number(form.abono).toLocaleString()} registrado.`);
         const avisos = (data?.stockWarnings || []);
         if (avisos.length) {
@@ -657,9 +659,16 @@ export default function ApartadosPage({ user }) {
     return ap.cedula?.toLowerCase().includes(termino) || ap.cliente?.toLowerCase().includes(termino);
   });
 
-  const pendientes = apartadosFiltrados.filter(ap => ap.estado === 'PENDIENTE');
-  const enCamino = apartadosFiltrados.filter(ap => ap.estado === 'EN_CAMINO');
-  const paraEntregar = apartadosFiltrados.filter(ap => ap.estado === 'PARA_ENTREGAR');
+  // Apartado = todo sale del stock (ya está en tienda, solo falta cobrar y entregar).
+  // Pedido = lleva al menos un artículo por encargo (o es Re-Stock): hay que pedirlo al proveedor.
+  const esPedido = (ap) => (ap.productos || []).some(p => p?.tipoPedido !== 'stock');
+  const soloApartados = apartadosFiltrados.filter(ap => !esPedido(ap));
+  const soloPedidos = apartadosFiltrados.filter(esPedido);
+
+  const pendientes = soloPedidos.filter(ap => ap.estado === 'PENDIENTE');
+  const enCamino = soloPedidos.filter(ap => ap.estado === 'EN_CAMINO');
+  const paraEntregar = soloPedidos.filter(ap => ap.estado === 'PARA_ENTREGAR');
+  const conteoApartados = contarArticulos(soloApartados);
 
   const conteoPendientes = contarArticulos(pendientes);
   const conteoCamino = contarArticulos(enCamino);
@@ -680,6 +689,15 @@ export default function ApartadosPage({ user }) {
 
           {/* 🔥 PESTAÑAS PARA ALTERNAR VISTAS */}
           <div className="flex items-center gap-2 bg-[#111] p-1.5 rounded-xl border border-gray-800 w-full sm:w-fit shadow-md">
+            <button
+              onClick={() => setActiveTab('apartados')}
+              className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all cursor-pointer ${
+                activeTab === 'apartados' ? 'text-black shadow-sm' : 'bg-transparent text-gray-500 hover:text-white'
+              }`}
+              style={activeTab === 'apartados' ? { backgroundColor: '#22D3EE' } : {}}
+            >
+              <FaStore size={12} /> Apartados
+            </button>
             <button
               onClick={() => setActiveTab('pedidos')}
               className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-6 py-2 rounded-lg text-xs font-black uppercase tracking-widest transition-all cursor-pointer ${
@@ -702,13 +720,13 @@ export default function ApartadosPage({ user }) {
         </div>
 
         {/* 🔥 RENDER CONDICIONAL SEGÚN PESTAÑA */}
-        {activeTab === 'pedidos' ? (
+        {activeTab !== 'restock' ? (
           <>
-            {/* ENCABEZADO Y BUSCADOR GENERAL (Solo en Pedidos) */}
+            {/* ENCABEZADO Y BUSCADOR GENERAL (Apartados y Pedidos) */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 border-b border-gray-800 pb-6 animate-in fade-in duration-300">
               <div>
                 <h1 className="text-3xl font-black italic uppercase text-[#22D3EE] flex items-center gap-3">
-                  Tablero de Apartados
+                  {activeTab === 'apartados' ? 'Tablero de Apartados' : 'Tablero de Pedidos'}
                 </h1>
               </div>
 
@@ -733,7 +751,25 @@ export default function ApartadosPage({ user }) {
               </div>
             </div>
 
-            {/* TABLERO KANBAN */}
+            {activeTab === 'apartados' ? (
+            /* TABLERO DE APARTADOS: prendas de stock, listas para cobrar y entregar */
+            <div className="bg-[#111] border border-gray-800 rounded-2xl p-4 min-h-[500px] animate-in slide-in-from-bottom-4 duration-500">
+              <div className="mb-4 border-b border-gray-800 pb-2">
+                <h2 className="font-black uppercase text-gray-300 flex items-center gap-2 text-sm tracking-wider">
+                  <FaStore className="text-cyan-500" /> Apartados en tienda ({soloApartados.length})
+                </h2>
+                <div className="flex gap-3 mt-1 text-[10px] text-gray-500 font-bold">
+                  <span>👕 {conteoApartados.chemas}</span>
+                  <span>👟 {conteoApartados.tacos}</span>
+                </div>
+              </div>
+              {soloApartados.length === 0 && <p className="text-xs text-gray-600 text-center py-10 font-bold uppercase">No hay apartados activos</p>}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+                {soloApartados.map(ap => <TarjetaApartado key={ap._id || ap.id} data={ap} accion={() => confirmarEntrega(ap)} btnTexto="Entregar y Cobrar" colorBtn="bg-green-600 hover:bg-green-900" onDelete={() => confirmarBorrado(ap._id || ap.id)} />)}
+              </div>
+            </div>
+            ) : (
+            /* TABLERO DE PEDIDOS (KANBAN) */
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start animate-in slide-in-from-bottom-4 duration-500">
               
               <div className="bg-[#111] border border-gray-800 rounded-2xl p-4 min-h-[500px]">
@@ -794,6 +830,7 @@ export default function ApartadosPage({ user }) {
                 </div>
               </div>
             </div>
+            )}
           </>
         ) : (
           <RestockBoard productosStock={productosStock} onCrearRestock={handleCrearRestockAlTablero} />
