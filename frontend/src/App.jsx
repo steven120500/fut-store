@@ -44,7 +44,17 @@ import DailyReportPage from "./pages/DailyReportPage.jsx";
 import BalancePage from "./pages/BalancePage.jsx";
 import ApartadosPage from './pages/ApartadosPage';
 
-const API_BASE = "https://fut-store.onrender.com"; 
+const API_BASE = "https://fut-store.onrender.com";
+
+// Lee ?sizes= del link. Separador nuevo: "|". Los links viejos usaban "," y partían las tallas
+// de tacos ("7,5 US (40,5)" → "7", "5 US (40", "5)"), así que esos se reconstruyen con un regex.
+const parseSizesParam = (raw) => {
+  if (!raw) return [];
+  const partes = raw.includes("|")
+    ? raw.split("|")
+    : raw.match(/\d+(?:,\d+)? US \(\d+(?:,\d+)?\)|[^,]+/g) || [];
+  return [...new Set(partes.map((s) => s.trim()).filter(Boolean))];
+};
 
 function buildPages(page, pages) {
   const out = new Set([1, pages, page, page - 1, page - 2, page + 1, page + 2]);
@@ -189,9 +199,7 @@ function MainApp() {
 
   const [searchTerm, setSearchTerm] = useState(searchParams.get("q") || "");
   const [filterType, setFilterType] = useState(searchParams.get("type") || "");
-  const [filterSizes, setFilterSizes] = useState(
-    searchParams.get("sizes") ? searchParams.get("sizes").split(",") : []
-  );
+  const [filterSizes, setFilterSizes] = useState(() => parseSizesParam(searchParams.get("sizes")));
 
   const [pendingScroll, setPendingScroll] = useState(() => {
     return !!(searchParams.get("q") || searchParams.get("type") || searchParams.get("sizes"));
@@ -220,7 +228,8 @@ function MainApp() {
       const params = new URLSearchParams();
       if (searchTerm) params.set("q", searchTerm);
       if (filterType) params.set("type", filterType);
-      if (filterSizes && filterSizes.length > 0) params.set("sizes", filterSizes.join(","));
+      // "|" y no "," porque las tallas de tacos llevan comas: "7,5 US (40,5)"
+      if (filterSizes && filterSizes.length > 0) params.set("sizes", filterSizes.join("|"));
       setSearchParams(params, { replace: true });
     }
   }, [searchTerm, filterType, filterSizes, location.pathname, setSearchParams]);
