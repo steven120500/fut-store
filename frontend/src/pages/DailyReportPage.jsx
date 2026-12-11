@@ -42,12 +42,40 @@ export default function DailyReportPage({ user, onLogout }) {
   // 📅 Estado para filtrar automáticamente por el mes actual (se resetea solo cada mes)
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthCR());
 
+  // Apartados CREADOS en el mes elegido (cualquier estado, también entregados): las prendas
+  // cuentan el día en que se aparta, no cuando se entrega (misma regla que el panel de Ventas).
+  // null = no se pudo cargar → se cuenta a la vieja usanza para no mostrar números en cero.
+  const [apartadosDelMes, setApartadosDelMes] = useState(null);
+  const [cargandoApartadosMes, setCargandoApartadosMes] = useState(false);
+
   const displayName = user?.firstName || user?.username || 'Admin';
 
   useEffect(() => {
     fetchAllSales();
     fetchApartadosActivos();
   }, []);
+
+  const fetchApartadosComision = async (mes) => {
+    const res = await fetch(`${API_BASE}/api/apartados/comision?mes=${mes}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  };
+
+  useEffect(() => {
+    setApartadosDelMes(null);
+    if (selectedMonth === 'ALL') { setCargandoApartadosMes(false); return; }
+    let vigente = true;
+    setCargandoApartadosMes(true);
+    fetchApartadosComision(selectedMonth)
+      .then(data => { if (vigente) setApartadosDelMes(data); })
+      .catch(error => {
+        console.error("Error al cargar apartados del mes:", error);
+        if (vigente) toast.error("No se pudieron cargar los apartados del mes: las prendas se cuentan al entregar.");
+      })
+      .finally(() => { if (vigente) setCargandoApartadosMes(false); });
+    return () => { vigente = false; };
+  }, [selectedMonth]);
 
   const fetchAllSales = async () => {
     setLoading(true);
@@ -119,6 +147,8 @@ export default function DailyReportPage({ user, onLogout }) {
         return getItemMonthCR(dateStr) === selectedMonth;
       });
 
+  const idsApartadosDelMes = apartadosDelMes ? new Set(apartadosDelMes.map(ap => String(ap._id))) : null;
+
   // 👕 FUNCIÓN MEJORADA: Detalle específico y compatible con Ventas Web, Tienda y Apartados
   const getResumenPrendas = (item) => {
     if (item.productos && item.productos.length > 0) {
@@ -145,8 +175,48 @@ export default function DailyReportPage({ user, onLogout }) {
     return Number(item.cantidad) || 1;
   };
 
+  // 👟 Pares de tacos dentro de una transacción (venta o apartado)
+  const getTacosItem = (item) => {
+    if (item.productos && item.productos.length > 0) {
+      return item.productos.reduce((sum, p) => {
+        const nombre = (p.nombre || p.productoNombre || p.descripcionManual || p.busqueda || p.productoObj?.name || '').toLowerCase();
+        const tipo = `${p.type || ''} ${p.version || ''} ${p.productoObj?.type || ''}`.toLowerCase();
+        const talla = (p.talla || p.tallaVendida || '').toLowerCase();
+        const esTaco = tipo.includes('tacos') || nombre.includes('tacos') || talla.includes('us');
+        return sum + (esTaco ? (Number(p.cantidad || p.quantity) || 1) : 0);
+      }, 0);
+    }
+    if (!item.isApartado && (item.productoNombre || '').toLowerCase().includes('tacos')) {
+      return Number(item.cantidad) || 1;
+    }
+    return 0;
+  };
+
+  // 🧮 Prendas del periodo con la regla de comisión: un apartado cuenta cuando se aparta.
+  //    - Ventas normales: cuentan.
+  //    - Venta que salió de entregar un apartado (apartadoId): NO cuenta, ya contó el apartado.
+  //    - Apartados creados en el periodo (activos o ya entregados): cuentan.
+  //    Sin `apartadosCreados` (vista "Todo" o si falló la carga) cada apartado cuenta una sola vez:
+  //    activo → como apartado; entregado → por su venta.
+  const contarPrendas = (items, apartadosCreados) => {
+    const contables = apartadosCreados
+      ? [...items.filter(i => !i.isApartado && !i.apartadoId), ...apartadosCreados]
+      : items;
+    return contables.reduce((acc, item) => ({
+      prendas: acc.prendas + getCantidadPrendasItem(item),
+      tacos: acc.tacos + getTacosItem(item),
+    }), { prendas: 0, tacos: 0 });
+  };
+
+  // Columna "Cant." del PDF: la entrega de un apartado de otro periodo sale como 0* (ya contó al apartar)
+  const getCantidadFila = (item, idsApartadosCreados) => {
+    const cant = getCantidadPrendasItem(item);
+    if (!idsApartadosCreados || item.isApartado || !item.apartadoId) return cant;
+    return idsApartadosCreados.has(String(item.apartadoId)) ? cant : '0*';
+  };
+
   // 📄 EXPORTAR PDF DIARIO
-  const exportDailyPDF = () => {
+  const exportDailyPDF = async () => {
     const hoyCR = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' });
 
     const dailyCombined = allCombinedHistory.filter(item => {
@@ -160,6 +230,19 @@ export default function DailyReportPage({ user, onLogout }) {
       return toast.warning(`No hay transacciones registradas hoy (${hoyCR}) para exportar.`);
     }
 
+    // Apartados creados hoy (aunque ya se hayan entregado): salen del mes actual filtrados por día
+    let apartadosDeHoy = null;
+    try {
+      const delMes = await fetchApartadosComision(getCurrentMonthCR());
+      apartadosDeHoy = delMes.filter(ap => {
+        const f = ap.fechaCreacion || ap.createdAt;
+        return f && new Date(f).toLocaleDateString('en-CA', { timeZone: 'America/Costa_Rica' }) === hoyCR;
+      });
+    } catch (error) {
+      console.error("Error al cargar apartados de hoy:", error);
+    }
+    const idsApartadosHoy = apartadosDeHoy ? new Set(apartadosDeHoy.map(ap => String(ap._id))) : null;
+
     const doc = new jsPDF('landscape');
     doc.setFont("helvetica", "bold");
     doc.setFontSize(18);
@@ -171,7 +254,7 @@ export default function DailyReportPage({ user, onLogout }) {
     doc.text(`Generado por: ${displayName}`, 14, 28);
 
     const tableData = dailyCombined.map((item, index) => {
-      const cantPrendas = getCantidadPrendasItem(item);
+      const cantPrendas = getCantidadFila(item, idsApartadosHoy);
       const dateVal = item.fecha || item.fechaCreacion || item.createdAt;
       return [
         index + 1,
@@ -202,7 +285,7 @@ export default function DailyReportPage({ user, onLogout }) {
     });
 
     const finalY = doc.lastAutoTable.finalY + 10;
-    const totalChemas = dailyCombined.reduce((sum, item) => sum + getCantidadPrendasItem(item), 0);
+    const { prendas: totalChemas } = contarPrendas(dailyCombined, apartadosDeHoy);
     const granTotal = dailyCombined.reduce((sum, item) => sum + (Number(item.isApartado ? item.abono : item.montoTotal) || 0), 0);
 
     doc.setFont("helvetica", "bold");
@@ -210,6 +293,11 @@ export default function DailyReportPage({ user, onLogout }) {
     doc.setTextColor(0, 0, 0);
     doc.text(`Total Prendas Movidas Hoy: ${totalChemas} unds`, 14, finalY);
     doc.text(`Gran Total Entrado en Caja Hoy: CRC ${granTotal.toLocaleString()}`, 14, finalY + 6);
+    if (idsApartadosHoy && tableData.some(fila => fila[8] === '0*')) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.text('* Entrega de un apartado hecho otro día: sus prendas ya contaron cuando se apartó.', 14, finalY + 12);
+    }
 
     doc.save(`Corte_Diario_${hoyCR}.pdf`);
     toast.success("📄 PDF Diario exportado correctamente");
@@ -219,6 +307,9 @@ export default function DailyReportPage({ user, onLogout }) {
   const exportMonthlyPDF = () => {
     if (!combinedHistory || combinedHistory.length === 0) {
       return toast.warning("No hay transacciones registradas en este periodo para exportar.");
+    }
+    if (cargandoApartadosMes) {
+      return toast.warning("Todavía se están cargando los apartados del mes. Intenta de nuevo en unos segundos.");
     }
 
     const doc = new jsPDF('landscape');
@@ -236,7 +327,7 @@ export default function DailyReportPage({ user, onLogout }) {
     doc.text(`Generado por: ${displayName}`, 14, 28);
 
     const tableData = combinedHistory.map((item, index) => {
-      const cantPrendas = getCantidadPrendasItem(item);
+      const cantPrendas = getCantidadFila(item, idsApartadosDelMes);
       const dateVal = item.fecha || item.fechaCreacion || item.createdAt;
       return [
         index + 1,
@@ -267,7 +358,7 @@ export default function DailyReportPage({ user, onLogout }) {
     });
 
     const finalY = doc.lastAutoTable.finalY + 10;
-    const totalChemasMes = combinedHistory.reduce((sum, item) => sum + getCantidadPrendasItem(item), 0);
+    const { prendas: totalChemasMes } = contarPrendas(combinedHistory, apartadosDelMes);
     const granTotalMes = combinedHistory.reduce((sum, item) => sum + (Number(item.isApartado ? item.abono : item.montoTotal) || 0), 0);
 
     doc.setFont("helvetica", "bold");
@@ -275,6 +366,11 @@ export default function DailyReportPage({ user, onLogout }) {
     doc.setTextColor(0, 0, 0);
     doc.text(`Total Prendas Movidas en el Mes: ${totalChemasMes} unds`, 14, finalY);
     doc.text(`Ingreso Bruto Total Mensual (Caja): CRC ${granTotalMes.toLocaleString()}`, 14, finalY + 6);
+    if (idsApartadosDelMes && tableData.some(fila => fila[8] === '0*')) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.text('* Entrega de un apartado de otro mes: sus prendas ya contaron en el mes en que se apartó.', 14, finalY + 12);
+    }
 
     doc.save(`Reporte_Mensual_Caja_${labelPeriodo.replace(/\s+/g, '_')}.pdf`);
     toast.success("📄 PDF Mensual exportado correctamente");
@@ -289,28 +385,8 @@ export default function DailyReportPage({ user, onLogout }) {
   const totalVentasDirectas = ventasDelPeriodo.reduce((sum, item) => sum + (Number(item.montoTotal) || 0), 0);
   const granTotalCaja = totalVentasDirectas + totalAbonosActivos;
 
-  let countTacos = 0;
-  let countPrendasGlobal = 0;
-
-  combinedHistory.forEach(s => {
-    countPrendasGlobal += getCantidadPrendasItem(s);
-
-    if (s.productos && s.productos.length > 0) {
-      s.productos.forEach(p => {
-        const nombreAAnalizar = (p.nombre || p.productoNombre || p.descripcionManual || p.busqueda || '').toLowerCase();
-        const tipoAAnalizar = (p.type || p.version || '').toLowerCase();
-        const tallaAAnalizar = (p.talla || p.tallaVendida || '').toLowerCase();
-
-        if (tipoAAnalizar.includes('tacos') || nombreAAnalizar.includes('tacos') || tallaAAnalizar.includes('us')) {
-          countTacos += (Number(p.cantidad || p.quantity) || 1);
-        }
-      });
-    } else if (!s.isApartado) {
-      if ((s.productoNombre || '').toLowerCase().includes('tacos')) {
-        countTacos += (Number(s.cantidad) || 1);
-      }
-    }
-  });
+  // Mismas reglas que el panel de Ventas: un apartado cuenta cuando se aparta, no cuando se entrega
+  const { prendas: countPrendasGlobal, tacos: countTacos } = contarPrendas(combinedHistory, apartadosDelMes);
 
   const countChemas = Math.max(0, countPrendasGlobal - countTacos);
 
