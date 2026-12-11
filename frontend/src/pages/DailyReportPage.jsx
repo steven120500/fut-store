@@ -211,8 +211,28 @@ export default function DailyReportPage({ user, onLogout }) {
   // Columna "Cant." del PDF: la entrega de un apartado de otro periodo sale como 0* (ya contó al apartar)
   const getCantidadFila = (item, idsApartadosCreados) => {
     const cant = getCantidadPrendasItem(item);
-    if (!idsApartadosCreados || item.isApartado || !item.apartadoId) return cant;
-    return idsApartadosCreados.has(String(item.apartadoId)) ? cant : '0*';
+    if (!idsApartadosCreados || item.apartadoFuera) return cant;
+    const idApartado = item.isApartado ? item._id : item.apartadoId;
+    if (!idApartado) return cant; // venta normal
+    return idsApartadosCreados.has(String(idApartado)) ? cant : '0*';
+  };
+
+  // Apartados creados en el mes que no tienen fila en el reporte (p. ej. se apartaron en diciembre y
+  // se entregaron en enero): se agregan como fila para que la columna "Cant." cuadre con el total.
+  // Su dinero no se suma aquí (no es caja de este reporte), solo sus prendas.
+  const apartadosSinFila = (items, apartadosCreados) => {
+    if (!apartadosCreados) return [];
+    const conFila = new Set(items.map(i => String(i.isApartado ? i._id : (i.apartadoId || ''))).filter(Boolean));
+    return apartadosCreados
+      .filter(ap => !conFila.has(String(ap._id)))
+      .map(ap => ({
+        ...ap,
+        isApartado: true,
+        apartadoFuera: true,
+        nombre: ap.cliente,
+        fecha: ap.fechaCreacion,
+        sortDate: new Date(ap.fechaCreacion || 0).getTime(),
+      }));
   };
 
   // 📄 EXPORTAR PDF DIARIO
@@ -326,7 +346,27 @@ export default function DailyReportPage({ user, onLogout }) {
     doc.setTextColor(100, 100, 100);
     doc.text(`Generado por: ${displayName}`, 14, 28);
 
-    const tableData = combinedHistory.map((item, index) => {
+    const filasMes = [...combinedHistory, ...apartadosSinFila(combinedHistory, apartadosDelMes)]
+      .sort((a, b) => b.sortDate - a.sortDate);
+
+    const tableData = filasMes.map((item, index) => {
+      if (item.apartadoFuera) {
+        const dateVal = item.fechaCreacion;
+        return [
+          index + 1,
+          dateVal ? new Date(dateVal).toLocaleDateString('es-CR', { timeZone: 'America/Costa_Rica' }) : 'N/A',
+          `${item.vendedor || 'General'} (APARTADO ENTREGADO)`,
+          item.cliente || 'N/A',
+          item.cedula || 'N/A',
+          item.telefono || 'N/A',
+          'N/A',
+          getResumenPrendas(item),
+          getCantidadPrendasItem(item),
+          'N/A',
+          'N/A',
+          '**',
+        ];
+      }
       const cantPrendas = getCantidadFila(item, idsApartadosDelMes);
       const dateVal = item.fecha || item.fechaCreacion || item.createdAt;
       return [
@@ -366,10 +406,15 @@ export default function DailyReportPage({ user, onLogout }) {
     doc.setTextColor(0, 0, 0);
     doc.text(`Total Prendas Movidas en el Mes: ${totalChemasMes} unds`, 14, finalY);
     doc.text(`Ingreso Bruto Total Mensual (Caja): CRC ${granTotalMes.toLocaleString()}`, 14, finalY + 6);
-    if (idsApartadosDelMes && tableData.some(fila => fila[8] === '0*')) {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.text('* Entrega de un apartado de otro mes: sus prendas ya contaron en el mes en que se apartó.', 14, finalY + 12);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    let notaY = finalY + 12;
+    if (tableData.some(fila => fila[8] === '0*')) {
+      doc.text('* Apartado de otro mes (o su entrega): sus prendas ya contaron en el mes en que se apartó.', 14, notaY);
+      notaY += 5;
+    }
+    if (tableData.some(fila => fila[11] === '**')) {
+      doc.text('** Apartado de este mes que ya se entregó en otro mes: sus prendas cuentan aquí; su dinero entró con la entrega.', 14, notaY);
     }
 
     doc.save(`Reporte_Mensual_Caja_${labelPeriodo.replace(/\s+/g, '_')}.pdf`);

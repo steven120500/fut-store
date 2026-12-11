@@ -75,7 +75,7 @@ router.get('/comision', async (req, res) => {
     const apartados = await Apartado.find(
       { fechaCreacion: { $gte: inicio, $lt: fin }, cliente: { $ne: RESTOCK_CLIENTE } },
       {
-        vendedor: 1, cliente: 1, estado: 1, fechaCreacion: 1, abono: 1,
+        vendedor: 1, cliente: 1, cedula: 1, telefono: 1, estado: 1, fechaCreacion: 1, abono: 1,
         'productos.tipoPedido': 1, 'productos.talla': 1, 'productos.cantidad': 1, 'productos.version': 1,
         'productos.descripcionManual': 1, 'productos.busqueda': 1, 'productos.productoObj.name': 1, 'productos.productoObj.type': 1,
       }
