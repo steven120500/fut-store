@@ -9,6 +9,7 @@ export const VENDEDORES = [
   { nombre: 'Bety', alias: ['bety', 'alonso', 'alonso lobo'], apodos: ['bety', 'alonso'] },
   { nombre: 'Ashley Rosales', alias: ['ashley'] },
   { nombre: 'Arlyn González', alias: ['arlyn', 'arlin'] },
+  { nombre: 'Josselyn Cascante', alias: ['josselyn', 'joselyn', 'joss'] },
   { nombre: 'Lar Delflow', alias: ['lar'], apodos: ['delflow', 'delfiow'] },
   { nombre: 'Steven Corrales', alias: ['steven'] },
 ];
