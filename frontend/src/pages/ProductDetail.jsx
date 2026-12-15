@@ -541,12 +541,14 @@ export default function ProductDetail({
                       href={`https://wa.me/50672327096?text=${encodeURIComponent(`👋 Hola, me interesan estos tacos:\n\n*Modelo:* ${product.name}\n*Link:* ${window.location.href}\n\nNo encontré mi talla en la web. ¿Me pueden consultar disponibilidad con el proveedor? Mi talla es: `)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-4 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-3 text-green-800 transition hover:border-green-400 hover:bg-green-100"
+                      className="mt-4 flex flex-col gap-2.5 rounded-xl border-2 border-green-500 bg-green-50 p-3 transition hover:bg-green-100 active:scale-[0.98] cursor-pointer"
                     >
-                      <FaWhatsapp size={22} className="mt-0.5 shrink-0 text-green-600" />
-                      <span className="text-xs leading-snug">
-                        <span className="block font-black uppercase tracking-wide">¿No ves tu talla?</span>
-                        Escríbenos al WhatsApp y te consultamos la disponibilidad con el proveedor.
+                      <p className="text-xs leading-snug text-green-900">
+                        <span className="font-black uppercase tracking-wide">¿No ves tu talla?</span>{' '}
+                        Te consultamos la disponibilidad con el proveedor.
+                      </p>
+                      <span className="flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 py-2.5 text-sm font-black text-white shadow-md shadow-green-200">
+                        <FaWhatsapp size={20} /> CONSULTAR MI TALLA
                       </span>
                     </a>
                   )}
