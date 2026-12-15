@@ -535,6 +535,21 @@ export default function ProductDetail({
                       </motion.div>
                     )}
                   </AnimatePresence>
+
+                  {tallasVisibles === TALLAS_TACOS && (
+                    <a
+                      href={`https://wa.me/50672327096?text=${encodeURIComponent(`👋 Hola, me interesan estos tacos:\n\n*Modelo:* ${product.name}\n*Link:* ${window.location.href}\n\nNo encontré mi talla en la web. ¿Me pueden consultar disponibilidad con el proveedor? Mi talla es: `)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-4 flex items-start gap-3 rounded-xl border border-green-200 bg-green-50 p-3 text-green-800 transition hover:border-green-400 hover:bg-green-100"
+                    >
+                      <FaWhatsapp size={22} className="mt-0.5 shrink-0 text-green-600" />
+                      <span className="text-xs leading-snug">
+                        <span className="block font-black uppercase tracking-wide">¿No ves tu talla?</span>
+                        Escríbenos al WhatsApp y te consultamos la disponibilidad con el proveedor.
+                      </span>
+                    </a>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-3">
